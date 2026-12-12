@@ -7804,7 +7804,7 @@ let ufc5RoundFights   = new Set(); // fights marked as 5-rounders by the user
 // that never changes cannot tell you which version you ran.
 // EVERY checkpoint bumps this. It is rendered next to the logo (hover for the
 // full string) so a page loaded before the last deploy is visible at a glance.
-const BUILD_ID = '2.0/ck183/2026-11-06';
+const BUILD_ID = '2.0/ck188/2026-12-12';
 // Paint the build badge as soon as the DOM is up.
 (function(){
   const paint = () => { const el = document.getElementById('logoBuild');
@@ -10766,7 +10766,7 @@ function renderSaved(){
   // that re-prices the whole list (`repriceAllSaved`).
   const _priceStamp=lineupPriceStamp(slate);
   const _pendPrice=[];   // ck135: rows to price after this render paints
-  // ck184: portfolio edges over the whole saved set (see evSavedPortSchedule).
+  // ck185: portfolio edges over the whole saved set (see evSavedPortSchedule).
   const _portKey=evSavedPortKey(_priceStamp ? _priceStamp+'|bm'+evPortBankMult(slate) : null, lineups.map(l=>savedLineupKey(slate,l)));
   const _portRows=[];
   // Only offer sort metrics that actually render on the cards, so the dropdown can't
@@ -10861,7 +10861,7 @@ function renderSaved(){
     // ck110: the card shows EDGE (calibrated gross ÷ a random entry's gross);
     // every EV figure — calibrated, model, dollars, caps, bands — is on hover.
     const edgeAlone=_pr ? evEdgeOf(_pr, slate) : null;
-    const edge=_pr ? evPortEdgeOf(_pr) : null;      // ck184: the portfolio edge when the saved set has one
+    const edge=_pr ? evPortEdgeOf(_pr) : null;      // ck185: the portfolio edge when the saved set has one
     const _isPort=!!(_pr && _pr.portEdge!=null && isFinite(_pr.portEdge));
     const evTip=evPct==null?null:evEdgeTip(_pr, slate, edgeAlone,
         (evStale?'⚠ STALE — the sim, the ownership, the contest or the pool has changed since this was priced. Use "Re-price all".':'')
@@ -10931,7 +10931,7 @@ function renderSaved(){
     // was better. `data-ev` keeps the calibrated EV% on the element.
     if(evPct!=null){ const _eg=(edge!=null)?edge:null; const _col=_eg==null?'var(--muted)':(_eg>=1?'var(--green)':'var(--red)');
       stats.push(`<span class="saved-stat hb-ev-chip" data-ev="${evPct.toFixed(1)}" data-edge="${_eg!=null?_eg.toFixed(3):''}" style="color:${_col};${_stCss}" title="${esc(evTip||'')}"${_isPort?' data-port="1"':''}><span class="saved-stat-lbl" style="color:${_col};opacity:.7;">${_isPort?'P-Edge':'Edge'}</span>${_stMark}${_eg!=null?evEdgeFmt(_eg):(evPct>=0?'+':'')+evPct.toFixed(0)+'%'}</span>`);
-      // ck183: the script this roster is built for, when it is far better there
+      // ck184: the script this roster is built for, when it is far better there
       // than its blended edge says — the hover lists all three.
       const _sb=_scripts ? evScriptBest(_scripts) : null;
       if(_sb && _sb.edge!=null && _sb.edge>=1.5 && (_eg==null || _sb.edge>=1.5*_eg)){
@@ -10991,8 +10991,8 @@ function renderSaved(){
     if(_fh && _fh.contains(document.activeElement) && _fh.querySelector('input')) updateSavedFilterCount(); else renderSavedFilterRow();
   }
   if(_pendPrice.length && _priceStamp) hbPriceSavedDeferred(slate, _pendPrice, _priceStamp);   // ck135/ck137
-  else if(_portKey && _portRows.length >= 2) evSavedPortSchedule(slate, _portKey, _portRows);   // ck184
-  // ck187: classic game-stack plan over the saved set
+  else if(_portKey && _portRows.length >= 2) evSavedPortSchedule(slate, _portKey, _portRows);   // ck185
+  // ck188: classic game-stack plan over the saved set
   { const _gsOn = slate.sport==='nfl' && !isShowdown(slate) && !_pendPrice.length && _portRows.length >= 1;
     evGameStackSchedule(slate, _gsOn ? _portKey : null, _portRows.map(r=>({players:r.players})), _portRows.map(r=>r.pr), 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
 }
@@ -20366,7 +20366,7 @@ function evOvergen(slate, target, kind){
 // count gets survivors that hold him swapped in for the last-kept lineups that
 // hold no floored player still short, caps respected; what cannot be met is
 // logged, never silently dropped.
-// ck184: THE SCREEN AS A PORTFOLIO DECISION. evScreenBoard walks the board in
+// ck185: THE SCREEN AS A PORTFOLIO DECISION. evScreenBoard walks the board in
 // order and keeps a row if it clears the edge floors; this object lets it ask
 // the right question at each step — "what is this lineup's edge GIVEN the
 // lineups already kept?" — instead of judging it alone or against the whole
@@ -20412,7 +20412,7 @@ function evPortScreener(slate, entries, rows, target){
         let V=0, nz=[];
         for(let t=0;t<nS;t++) if(v.pay0[t]>0) nz.push(v.pay0[t]);
         if(!nz.length) return 1;
-        // ck185: its (shots − 1) closest kept siblings don't count against it.
+        // ck186: its (shots − 1) closest kept siblings don't count against it.
         const N=[];
         if(shots>1 && kept.length){
           const ix=[]; let ni=0; for(let t=0;t<nS;t++) if(v.pay0[t]>0){ ix.push(t); ni+=v.pay0[t]*v.pay0[t]; }
@@ -20469,13 +20469,13 @@ function evScreenBoard(slate, rows, target, log, opts){
   const capOk=i=>{ if(caps){ for(const id of caps.ids(i)) if((cnt.get(id)||0)+1 > caps.cap(id)) return false; }
     if(extraOk && caps && !extraOk(caps.ids(i), id=>cnt.get(id)||0)) return false; return true; };
   const take=i=>{ keep.push(i); if(caps) for(const id of caps.ids(i)) cnt.set(id, (cnt.get(id)||0)+1);
-    if(opts && opts.port){ try { opts.port.take(i); } catch(e){} } };   // ck184
+    if(opts && opts.port){ try { opts.port.take(i); } catch(e){} } };   // ck185
   if(!cfg.on){ for(let i=0;i<rows.length && keep.length<target;i++){ if(capOk(i)) take(i); else dropped.push({i, edge:null, edgeEx1:null, why:'cap'}); }
     return {keep, dropped, cfg, short:Math.max(0,target-keep.length), screened:false}; }
   for(let i=0;i<rows.length;i++){
     const r=rows[i];
     if(!r || r.edge==null){ if(keep.length<target){ if(capOk(i)) take(i); else dropped.push({i, edge:null, edgeEx1:null, why:'cap'}); } continue; }   // unpriced: cannot be judged
-    // ck184: judged as a member of the board — its edge given the rows already
+    // ck185: judged as a member of the board — its edge given the rows already
     // kept (opts.port), else a stored portfolio edge, else the standalone edge.
     let e, e1;
     const _pf=(opts && opts.port && keep.length) ? opts.port.fitOf(i) : null;
@@ -23391,7 +23391,7 @@ async function runUFCContestEV(ctx){
                                  min: id => Math.ceil(Math.max(0, Math.min(100, minOverrides[id]||0))/100*targetWant)} : null});
     const _pr = _scr.keep.map(i => _pr0[i]);
     finalLineups = _scr.keep.map(i => finalLineups[i]);
-    // ck184: the screen judged each row against the over-generated candidate
+    // ck185: the screen judged each row against the over-generated candidate
     // board; the card describes the board that ships, so re-fit on it.
     evApplyPortfolio(slate, _scr.keep.map(i => _ent[i]), _pr, {slate});
     spent = fee*finalLineups.length;
@@ -34230,8 +34230,8 @@ function nflDrawTeamExits(EX, gauss){
 
 // One sim's pie for one team: team totals × drawn shares, plus the team's
 // touchdown count allocated multinomially.
-// ── ck183: HOW A TEAM'S POINTS ARE MADE, BY HOW MANY IT SCORED ──────────────
-// Until ck183 the team touchdown count was a flat 74% of points (score·0.74/7)
+// ── ck184: HOW A TEAM'S POINTS ARE MADE, BY HOW MANY IT SCORED ──────────────
+// Until ck184 the team touchdown count was a flat 74% of points (score·0.74/7)
 // and the kicker got whatever was left over. Measured against every regular-
 // and post-season game 2022–2025 (nflverse team/player weekly stats, 2,262
 // team-games), the touchdown share of points is NOT flat — it climbs with the
@@ -34300,7 +34300,7 @@ function nflTdCountMean(mu){
   for(let k = 1; k < 30; k++){ const p = nflPhi((mu - k + 0.5) / sd); m += p; if(p < 1e-9) break; }
   return m;
 }
-// …and the same for the pre-ck183 draw (flat ±0.55), the level being preserved.
+// …and the same for the pre-ck184 draw (flat ±0.55), the level being preserved.
 function nflTdCountMeanOld(mu){
   let m = 0;
   for(let k = 1; k < 30; k++){ const p = nflPhi((mu - k + 0.5) / 0.55); m += p; if(p < 1e-9) break; }
@@ -34333,7 +34333,7 @@ function nflTdNorm(ti){
   ti._tdNorm = { imp, tot, c };
   return c;
 }
-// The touchdown count for one team in one world (ck183).
+// The touchdown count for one team in one world (ck184).
 function nflDrawTeamTD(score, tdC, gauss){
   if(!Number.isFinite(tdC)) return Math.max(0, Math.round(score * 0.74 / 7 + gauss() * 0.55));
   const mu = tdC * nflTdRaw(score);
@@ -34461,7 +34461,7 @@ function nflDrawTeamPie(TS, te, gauss){
   // Team touchdowns: the SAME count dkKickerScore derives from the sampled
   // score (~74% of points arrive as TDs), so the kicker's extra points and the
   // offense's touchdowns are one set of events instead of two guesses.
-  // ck183: the count's SHAPE across scores follows the 2022–25 curve; its
+  // ck184: the count's SHAPE across scores follows the 2022–25 curve; its
   // mean is re-leveled per team (te.tdC) so the TD budget is unchanged.
   const teamTD = nflDrawTeamTD(te.score, te.tdC, gauss);
   // Replays each player's own yardage tape — see nflTape.
@@ -34516,7 +34516,7 @@ function nflDrawTeamPie(TS, te, gauss){
 // share pie — the kicker then kicks an extra point for each touchdown his
 // offense actually scored instead of drawing his own private guess.
 function dkKickerScore(teamScore, gauss, tdsIn, tdC){
-  // ck183: extra points = the touchdowns this offense actually scored (the
+  // ck184: extra points = the touchdowns this offense actually scored (the
   // pie's count when there is one); field goals = Poisson(λ(score)) off the
   // 2022–25 makes-per-game curve, NOT the leftover of a continuous score —
   // see NFL_FG_CURVE for why the leftover zeroed out low-scoring kickers.
@@ -35768,10 +35768,10 @@ async function runNflSims(pool, numSims, log){
   const N = pool.length;
   const simScores = pool.map(() => new Float64Array(numSims));
   const teamPts = {};                       // team → running sum, for the report
-  // ck183: the game total of every world, for single-game (showdown) slates —
+  // ck184: the game total of every world, for single-game (showdown) slates —
   // hbPriceLineup reads it to split a lineup's edge by game script.
   const gameTot = games.length === 1 ? new Float32Array(numSims) : null;
-  // ck187: every team's score in every world (classic game-stack plan).
+  // ck188: every team's score in every world (classic game-stack plan).
   const teamScores = {};
   let simsDone = 0;
 
@@ -36497,7 +36497,7 @@ function nflGppSetBankroll(v){
   const n = parseFloat(v);
   if(s){ if(Number.isFinite(n) && n > 0) s._gppBankMult = n; else delete s._gppBankMult;
          delete s._gppBankroll; save();
-         try { if(typeof renderSaved === 'function') renderSaved(); } catch(e){} }   // ck186: P-Edge depends on it
+         try { if(typeof renderSaved === 'function') renderSaved(); } catch(e){} }   // ck187: P-Edge depends on it
   if(Number.isFinite(n) && n > 0){ try { localStorage.setItem(NFL_GPP_BMULT_KEY, String(n)); } catch(e){} }
   if(typeof updateContestEvSummary === 'function') updateContestEvSummary();
 }
@@ -36633,7 +36633,7 @@ function renderNflEngineNote(){
   const bRow = document.getElementById('nflGppBankrollRow');
   const bIn  = document.getElementById('ufcEvBankroll');
   const classic = !!(s && isNflClassic(s));
-  // ck186: the bankroll also sets the risk in the portfolio edge (P-Edge) and
+  // ck187: the bankroll also sets the risk in the portfolio edge (P-Edge) and
   // its shots allowance, so it shows on showdown slates too.
   const nflAny = !!(s && s.sport === 'nfl');
   if(bRow) bRow.style.display = nflAny ? '' : 'none';
@@ -40509,7 +40509,7 @@ async function runNflGppBoard(ctx){
             let m = 0; for(const p of l){ const a = simScoresById[p.id]; if(!a) continue; let s = 0; for(const si of oosIdx) s += a[si]||0; m += s/Math.max(1,oosIdx.length); }
             l._simWinAvg = (lc != null ? lc : m).toFixed(1); l._simAvg = m.toFixed(1); if(l._simWinRate == null) l._simWinRate = '—'; });
         } }
-      // ck184: portfolio edges for the board that ships (the screen used the
+      // ck185: portfolio edges for the board that ships (the screen used the
       // over-generated candidate board).
       evApplyPortfolio(slate, out.map(l => ({players:[...l], cptId: SDb ? l._sdCaptain : null})), _pr, {slate});
       let nOk=0, gross=0, calGross=0, winS=0, cashS=0, top1S=0, top10S=0, favS=0, favN=0;
@@ -44274,7 +44274,7 @@ function pricePreviewBoard(lineups){
     todo.push({players:[...l], cptId:SD?(l._sdCaptain||sdCaptainId(slate,l.map(p=>p.id))):null});
   });
   const _refit=()=>{
-    // ck184: the preview IS a board — fit every row against all of it, unless
+    // ck185: the preview IS a board — fit every row against all of it, unless
     // every row already carries a fit for exactly this many lineups.
     if(lineups.length>=2 && lineups.every(l=>l._priced && l._priced.pricedStamp===stamp && l._priced.portN===lineups.length && l._priced.portAllow!=null && l._priced.portBank===evPortBankMult(slate))) return;
     evRefitMetaPortfolio(slate, lineups.map(l=>({players:[...l], cptId:SD?(l._sdCaptain||sdCaptainId(slate,l.map(p=>p.id))):null})), lineups.map(l=>l._priced||null));
@@ -44307,7 +44307,7 @@ function openPreviewModal(lineups, optimizeBy){
   // priced its own board leaves its lineups stamped for the current state of
   // the world and this is a no-op; a history set is priced here.
   try { pricePreviewBoard(lineups); } catch(e){}
-  // ck187: classic game-stack plan for this board
+  // ck188: classic game-stack plan for this board
   try { const _s=activeSlate(), _ok=_s && _s.sport==='nfl' && !isShowdown(_s) && lineups.length && lineups.every(l=>l._priced);
     const _k=_ok ? lineupPriceStamp(_s)+'|bm'+evPortBankMult(_s)+'#'+lineups.map(l=>l.map(p=>p.id).join(',')).join(';') : null;
     evGameStackSchedule(_s, _k, lineups.map(l=>({players:[...l]})), lineups.map(l=>l._priced), 'previewGameStacks', 'THIS BOARD — GAME STACKS', window); } catch(e){}
@@ -45244,7 +45244,7 @@ function hbExpPayout(shape, scale, offset, payout, obs, p0){
 // ck95: `opts` names the fold and the field draw. The defaults ARE the pricing
 // convention (report fold, independent field), so every existing caller became
 // the one pricing surface without changing a line at the call site.
-// ck183: the script cut points for a pricing field — quartiles of the game
+// ck184: the script cut points for a pricing field — quartiles of the game
 // total over the field's own held-out worlds, cached on the field object.
 // Showdown only (ctx.gameTot exists when the slate is one game).
 function evScriptCuts(ctx, F){
@@ -45323,7 +45323,7 @@ function hbPriceLineup(players, cptId, opts){
   let top1=0, top10=0;
   const K1=Math.max(1, Math.ceil(0.01*fieldSize)), K10=Math.max(1, Math.ceil(0.10*fieldSize));
   const pctl=new Float64Array(nS);
-  // ck183: GAME SCRIPT split (showdown). Each held-out world is tagged by its
+  // ck184: GAME SCRIPT split (showdown). Each held-out world is tagged by its
   // game total — bottom quarter "low-scoring", top quarter "shootout", the rest
   // "neutral" — and the lineup's payout is averaged within each. The edge is
   // ONE number over all worlds and stays that way (that is the right EV); this
@@ -45498,7 +45498,7 @@ function priceLineupHeldOut(players, cptId, opts){
 // stated at the call site rather than hoped for.
 // `entries` is an array of {players, cptId}; the return is index-aligned, with
 // null where a roster could not be priced.
-// ── ck184: PORTFOLIO EDGE ────────────────────────────────────────────────────
+// ── ck185: PORTFOLIO EDGE ────────────────────────────────────────────────────
 // A lineup's EDGE is priced ALONE: its expected return against the modeled
 // field, as if it were the only ticket you held. That is the right number for a
 // single entry and the wrong one for the 4th of 50, because what a lineup is
@@ -45530,8 +45530,8 @@ function priceLineupHeldOut(players, cptId, opts){
 // The standalone edge's calibration, robust ownership blend and field-average
 // denominator are inherited unchanged — fit only rescales it.
 function evPortBankMult(slate){ return (typeof nflGppBankMult==='function' && nflGppBankMult(slate)) || NFL_GPP_B_STAKE_MULT; }
-// ── ck187: CLASSIC GAME-STACK PLAN — how many stacks each game supports ─────
-// The classic version of the showdown shots allowance (ck186). On a classic
+// ── ck188: CLASSIC GAME-STACK PLAN — how many stacks each game supports ─────
+// The classic version of the showdown shots allowance (ck187). On a classic
 // slate a game stack is a bet on that game being the slate's shootout, so the
 // question is not which script to stack for but how many shots each game's
 // shootout deserves. Per game:
@@ -45676,7 +45676,7 @@ function evGameStackSchedule(slate, key, entries, metas, elId, title, holder){
     const el2=document.getElementById(elId); if(el2) el2.innerHTML=evGameStackPlanHtml(plan, title);
   }, 60);
 }
-// ck186: NO FIXED NUMBER OF SHOTS. ck185 excused each lineup's closest N−1
+// ck187: NO FIXED NUMBER OF SHOTS. ck186 excused each lineup's closest N−1
 // siblings with N a setting (default 3). Matt: the number of shots a script
 // deserves should come from the math — how likely the script is and how
 // little of the field is on it — not a constant. It already does, once the
@@ -45834,12 +45834,12 @@ function evPortfolioFit(slate, entries, rows, opts){
     const mult=(typeof nflGppBankMult==='function' && nflGppBankMult(slate)) || NFL_GPP_B_STAKE_MULT;
     const W0=Math.max(1e-6, (mult-1)*n*fee);
     const out=new Array(entries.length).fill(null);
-    // ck185: SHOTS AT A SCRIPT. Each lineup is judged against the set MINUS its
+    // ck186: SHOTS AT A SCRIPT. Each lineup is judged against the set MINUS its
     // (shots − 1) closest siblings — closest by how much their payouts land in
     // the same worlds (cosine of the standalone payout vectors). Two or three
     // tries at the same core for the same game script are not redundancy; the
     // discount starts with the copies beyond that.
-    // ck186: no excused siblings (see evPortShots) — every other lineup in the
+    // ck187: no excused siblings (see evPortShots) — every other lineup in the
     // set counts, and what it costs is whatever the joint ranking says it is.
     const nb=pay0.map(()=>[]);
     const simCnt=evPortSimCounts(pay0, EV_PORT_SIM_THR);
@@ -45897,7 +45897,7 @@ function evApplyPortfolio(slate, entries, rows, opts){
 // The edge a card and the screen should read: the portfolio edge when the row
 // carries one, the standalone edge otherwise.
 function evPortEdgeOf(m){ return (m && m.portEdge!=null && isFinite(m.portEdge)) ? m.portEdge : (m ? evEdgeOf(m) : null); }
-// ck184: re-fit portfolio edges onto stored price meta (rows already priced,
+// ck185: re-fit portfolio edges onto stored price meta (rows already priced,
 // possibly against a different set). Writes portEdge / portFit in place.
 function evRefitMetaPortfolio(slate, entries, metas){
   const pf=evPortfolioFit(slate, entries, metas);
@@ -45907,7 +45907,7 @@ function evRefitMetaPortfolio(slate, entries, metas){
     else { delete m.portEdge; delete m.portEdgeEx1; delete m.portFit; delete m.portN; delete m.portAllow; delete m.portSimilar; } });
   return !!pf;
 }
-// ck184: the SAVED lineups are the portfolio you are entering — their portfolio
+// ck185: the SAVED lineups are the portfolio you are entering — their portfolio
 // edges are fitted against each other (not against whichever board a row came
 // from), cached under the price stamp and the exact set of saved rows.
 function evSavedPortKey(stamp, lks){ return stamp ? stamp + '#' + lks.join(',') : null; }
@@ -45945,7 +45945,7 @@ function priceBoardHeldOut(entries, opts){
     try { r=hbPriceLineup(e.players, e.cptId, o); } catch(err){ r=null; }
     out.push(r);
   }
-  // ck184: the board is a portfolio — attach each row's portfolio edge.
+  // ck185: the board is a portfolio — attach each row's portfolio edge.
   if(out.length >= 2 && !o.noPortfolio) evApplyPortfolio(o.slate || activeSlate(), entries, out, o);
   return out;
 }
@@ -46642,7 +46642,7 @@ function renderPreviewLineupsList(){
     { const _p=lineup._priced, _v=_p?_p.evPct:null;
       if(_v!=null&&!isNaN(_v)){
         // ck110: EDGE on the chip, every EV figure on hover (see renderSaved).
-        // ck184: the board's portfolio edge when the row carries one.
+        // ck185: the board's portfolio edge when the row carries one.
         const _isP=(_p.portEdge!=null && isFinite(_p.portEdge));
         const _eg=evPortEdgeOf(_p), _tip=evEdgeTip(_p, slate, evEdgeOf(_p, slate));
         const _col=_eg==null?'var(--muted)':(_eg>=1?'var(--green)':'var(--red)');
