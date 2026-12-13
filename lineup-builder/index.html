@@ -813,6 +813,7 @@ td.sdt-proj{color:var(--muted);font-weight:400;border-left:none;}
 #tab-builder{overflow-y:auto;}
 #tab-builder .saved-panel{flex:none;overflow:visible;}
 #tab-builder .saved-list{flex:none;overflow:visible;}
+#tab-builder .saved-list > *{content-visibility:auto;contain-intrinsic-size:auto 150px;}   /* ck192: off-screen cards skip layout/paint */
 #tab-builder .saved-header{position:sticky;top:0;z-index:6;background:var(--bg);margin:-10px -12px 6px;padding:10px 12px 8px;box-shadow:0 1px 0 var(--border);}
 .gs-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;cursor:pointer;user-select:none;}
 .gs-head .gs-caret{display:inline-block;width:10px;color:var(--muted);font-size:10px;}
@@ -7824,7 +7825,7 @@ let ufc5RoundFights   = new Set(); // fights marked as 5-rounders by the user
 // that never changes cannot tell you which version you ran.
 // EVERY checkpoint bumps this. It is rendered next to the logo (hover for the
 // full string) so a page loaded before the last deploy is visible at a glance.
-const BUILD_ID = '2.0/ck191/2026-12-13';
+const BUILD_ID = '2.0/ck192/2026-12-13';
 // Paint the build badge as soon as the DOM is up.
 (function(){
   const paint = () => { const el = document.getElementById('logoBuild');
@@ -15325,9 +15326,21 @@ function lineupSimComposite(lineup, simScoresById, idxList, cptId){
 // Quantile convention is deliberately `arr[floor(n/2)]` — identical to
 // `lineupDetailStats`' p50 — so the Details panel's "Median" and the card's
 // "Sim" are the same number to the last decimal, not two roundings apart.
+// ck191: memoized per sim run — a re-sort re-rendered every card and re-did
+// every lineup's sum-and-sort over the sims (≈70% of a 150-card render). The
+// context object is replaced by every new run, so a WeakMap keyed on it can't
+// serve a stale median.
+const _simMedCache=new WeakMap();
 function lineupSimMedian(players, cptId, ctx){
   ctx = ctx || (typeof window!=='undefined' ? window._lastSimCtx : null);
   if(!ctx || !ctx.simScoresById || !players || !players.length) return null;
+  let _mc=_simMedCache.get(ctx); if(!_mc){ _mc=new Map(); _simMedCache.set(ctx, _mc); }
+  const _mk=players.map(p=>p&&p.id).sort().join(',')+'|'+(cptId==null?'':cptId)+'|'+ctx.simsDone;
+  if(_mc.has(_mk)) return _mc.get(_mk);
+  const _v=lineupSimMedianRaw(players, cptId, ctx);
+  _mc.set(_mk, _v); return _v;
+}
+function lineupSimMedianRaw(players, cptId, ctx){
   // Every man must have been in the run, or the total is silently short.
   if(!players.every(p=>p && ctx.simScoresById[p.id])) return null;
   const idx=_detailSimIdx(ctx.simsDone);
@@ -45589,6 +45602,9 @@ function evStackGameOfIdx(slate, pool, l, partnerPos){
 }
 function evGameKey(a, b){ return [a||'?', b||'?'].sort().join('/'); }
 function evGameStackPlan(slate, entries, metas){
+  try { return evRunGen(evGameStackPlanGen(slate, entries, metas)); } catch(e){ return null; }
+}
+function* evGameStackPlanGen(slate, entries, metas){
   try {
     if(!slate || slate.sport!=='nfl' || isShowdown(slate)) return null;
     entries=entries||[]; metas=metas||[];
@@ -45632,17 +45648,18 @@ function evGameStackPlan(slate, entries, metas){
     }
     // the set's members, their stack game, streams and joint payouts
     const mem=[];
-    entries.forEach((e,i)=>{ const m=metas&&metas[i]; if(!m || m.edge==null || !isFinite(m.edge)) return;
+    for(let i=0;i<entries.length;i++){ const e=entries[i], m=metas&&metas[i]; if(!m || m.edge==null || !isFinite(m.edge)) continue;
       const sh=nflStackShape(slate, e.players.map(p=>p.id), null);
       const g=(sh && sh.n>=1) ? evGameKey(sh.team, sh.opp) : null;
-      const st=hbWorldStreams(e.players, null, slate, ctx, contest, F); if(!st) return;
+      const st=hbWorldStreams(e.players, null, slate, ctx, contest, F); if(!st) continue;
       const ties=Array.from({length:K}, (_, k)=>{ const d=st.dupsK[k]; return function(x){ return _tieOf(x, d); }; });
-      mem.push({i, g, edge:m.edge, st, ties, pay0:new Float64Array(nS), pay:new Float64Array(nS)}); });
+      mem.push({i, g, edge:m.edge, st, ties, pay0:new Float64Array(nS), pay:new Float64Array(nS)}); yield; }
     const n=mem.length;   // ck189: may be 0 — the game rows still stand; Held 0, Sup blank
     const P=(v,s,off)=>{ const st=v.st, ob=st.ob[s], p0=st.p0[s];
       return hbExpPayout(st.sh[s], st.sc[s], off, v.ties[s%K], isNaN(ob)?null:ob, isNaN(p0)?null:p0); };
-    for(const v of mem) for(let s=0;s<nS;s++) v.pay0[s]=P(v,s,1);
+    for(const v of mem){ for(let s=0;s<nS;s++) v.pay0[s]=P(v,s,1); yield; }
     for(let s=0;s<nS;s++){
+      if((s&7)===7) yield;
       const ord=mem.slice().sort((a,b)=>b.st.tot[s]-a.st.tot[s]);
       ord.forEach((v,q)=>{ v.pay[s]= v.pay0[s]>0 ? (q===0 ? v.pay0[s] : P(v,s,1+q)) : 0; });
     }
@@ -45651,6 +45668,7 @@ function evGameStackPlan(slate, entries, metas){
     const floor=(evEdgeScreenCfg(slate).floor)||1;
     const rows=[];
     for(const g of games.values()){
+      yield;
       const Sg=mem.filter(v=>v.g===g.key).sort((a,b)=>b.edge-a.edge);
       const rest=mem.filter(v=>v.g!==g.key);
       const row={key:g.key, label:g.teams.join('/'), top:top.get(g.key)/nS,
@@ -45668,6 +45686,7 @@ function evGameStackPlan(slate, entries, metas){
         // hold 51 of answers "supports 23" or "52+", never a meaningless "40+".
         const cap=Math.max(EV_GSTACK_CAP, Sg.length+1);
         for(let k=1;k<=cap;k++){
+          yield;
           const v=Sg[(k-1)%Sg.length];
           if(!(v.edge>=floor)) break;
           const nz=[]; for(let t=0;t<nS;t++) if(v.pay0[t]>0) nz.push(v.pay0[t]);
@@ -45748,10 +45767,12 @@ function evGameStackSchedule(slate, key, entries, metas, elId, title, holder){
   holder._gsBusy=key; const tok=(_evGsTok[elId]=(_evGsTok[elId]||0)+1);
   setTimeout(()=>{
     if(tok!==_evGsTok[elId]){ if(holder._gsBusy===key) holder._gsBusy=null; return; }
-    let plan=null; try { plan=evGameStackPlan(slate, entries, metas); } catch(e){ plan=null; }
-    holder._gsPlan={key, plan}; holder._gsBusy=null;
-    const el2=document.getElementById(elId); if(el2) evGsSet(el2, evGameStackPlanHtml(plan, title));
-  }, 60);
+    evRunSliced(evGameStackPlanGen(slate, entries, metas), 12, () => tok===_evGsTok[elId]).then(plan=>{
+      if(plan===undefined){ if(holder._gsBusy===key) holder._gsBusy=null; return; }   // superseded
+      holder._gsPlan={key, plan}; holder._gsBusy=null;
+      const el2=document.getElementById(elId); if(el2) evGsSet(el2, evGameStackPlanHtml(plan, title));
+    });
+  }, 150);
 }
 // ck187: NO FIXED NUMBER OF SHOTS. ck186 excused each lineup's closest N−1
 // siblings with N a setting (default 3). Matt: the number of shots a script
@@ -45869,7 +45890,28 @@ function hbWorldStreams(players, cptId, slate, ctx, contest, F){
 // results or stored meta — anything with .edge / .edgeEx1), index-aligned.
 // Returns [{fit, portEdge, portEdgeEx1, n}|null], index-aligned. Rows without a
 // price are left out of the set (they cannot be judged and are not counted).
+// ck191: TIME-SLICED PANEL MATH. The P-Edge fit and the game-stack plan are
+// written as generators that `yield` between chunks of work; the board/screen
+// paths run them straight through (evRunGen), the saved-list and preview panels
+// run them a ~12 ms slice at a time (evRunSliced) so the page keeps painting
+// and responding, and drop the job when a newer one supersedes it.
+function evRunGen(g){ let r=g.next(); while(!r.done) r=g.next(); return r.value; }
+function evRunSliced(g, budgetMs, alive){
+  return new Promise(res=>{
+    const step=()=>{
+      if(alive && !alive()) return res(undefined);
+      const t0=performance.now(); let r;
+      try { do { r=g.next(); } while(!r.done && performance.now()-t0 < (budgetMs||12)); }
+      catch(e){ return res(null); }
+      if(r.done) res(r.value); else setTimeout(step, 0);
+    };
+    step();
+  });
+}
 function evPortfolioFit(slate, entries, rows, opts){
+  try { return evRunGen(evPortfolioFitGen(slate, entries, rows, opts)); } catch(e){ return null; }
+}
+function* evPortfolioFitGen(slate, entries, rows, opts){
   try {
     if(!slate || !entries || entries.length < 2) return null;
     const ctx=slateSimCtx(slate); if(!ctx) return null;
@@ -45877,9 +45919,9 @@ function evPortfolioFit(slate, entries, rows, opts){
     const o=Object.assign({fold:'report', reuseGenField:false}, opts||{});
     const F=hbField(slate, ctx, contest, o); if(!F) return null;
     const members=[], streams=[];
-    entries.forEach((e,i)=>{ const r=rows&&rows[i]; if(!r || r.edge==null || !isFinite(r.edge)) return;
-      const st=hbWorldStreams(e.players, e.cptId, slate, ctx, contest, F); if(!st) return;
-      members.push(i); streams.push(st); });
+    for(let i=0;i<entries.length;i++){ const e=entries[i], r=rows&&rows[i]; if(!r || r.edge==null || !isFinite(r.edge)) continue;
+      const st=hbWorldStreams(e.players, e.cptId, slate, ctx, contest, F); if(!st) continue;
+      members.push(i); streams.push(st); yield; }
     const n=members.length; if(n<2) return null;
     const nS=F.idx.length, K=F.K;
     const _tieOf=evTiePayoutOf(contest.payout);
@@ -45893,6 +45935,7 @@ function evPortfolioFit(slate, entries, rows, opts){
     const order=new Int32Array(n), sumAll=new Float64Array(nS);
     const ordBy=[]; // per world: members sorted desc
     for(let s=0;s<nS;s++){
+      if((s&7)===7) yield;
       for(let j=0;j<n;j++) order[j]=j;
       const ar=Array.from(order).sort((a,b)=>streams[b].tot[s]-streams[a].tot[s]);
       ordBy.push(Int32Array.from(ar));
@@ -45928,8 +45971,10 @@ function evPortfolioFit(slate, entries, rows, opts){
       for(let q=n-1;q>=0;q--){ const j=ar[q]; suf[q]=suf[q+1]+(up[j][s]-pay[j][s]); }
       sufBy.push(suf);
     }
+    yield;
     const V=new Float64Array(n), Vi=new Float64Array(n), base=new Float64Array(nS*n);
     for(let j=0;j<n;j++){
+      if((j&7)===7) yield;
       const N=nb[j];
       for(let s=0;s<nS;s++){
         const q=pos[j][s];
@@ -45945,6 +45990,7 @@ function evPortfolioFit(slate, entries, rows, opts){
     // worlds, and a sub-sample that misses them under-states V_ind and inflates
     // the fit (measured: a 120-world sample put a 6.0× roster's fit at 7.4).
     for(let j=0;j<n;j++){
+      yield;
       const p0j=pay0[j], nz=[]; for(let t=0;t<nS;t++) if(p0j[t]>0) nz.push(p0j[t]);
       let acc=0;
       for(let s=0;s<nS;s++){ const b=base[j*nS+s];
@@ -45952,6 +45998,7 @@ function evPortfolioFit(slate, entries, rows, opts){
       Vi[j]=acc/nS;
     }
     for(let j=0;j<n;j++){
+      yield;
       const i=members[j], r=rows[i];
       const vi=Vi[j]/nS, v=V[j]/nS;
       if(!(vi>1e-15)){ out[i]={fit:null, portEdge:r.edge, portEdgeEx1:(r.edgeEx1!=null?r.edgeEx1:null), n, allow:0, similar:simCnt[j]+1}; continue; }
@@ -45998,14 +46045,15 @@ function evSavedPortSchedule(slate, key, rows){
   slate._savedPortBusy=key; const tok=++_evSavedPortTok;
   setTimeout(()=>{
     if(tok!==_evSavedPortTok || activeSlate()!==slate){ if(slate._savedPortBusy===key) slate._savedPortBusy=null; return; }
-    let map={};
-    try {
-      const pf=evPortfolioFit(slate, rows.map(r=>({players:r.players, cptId:r.cptId})), rows.map(r=>r.pr));
+    evRunSliced(evPortfolioFitGen(slate, rows.map(r=>({players:r.players, cptId:r.cptId})), rows.map(r=>r.pr)), 12,
+                () => tok===_evSavedPortTok && activeSlate()===slate).then(pf=>{
+      if(pf===undefined){ if(slate._savedPortBusy===key) slate._savedPortBusy=null; return; }   // superseded
+      const map={};
       if(pf) pf.forEach((x,i)=>{ if(x) map[rows[i].lk]={portEdge:x.portEdge, portEdgeEx1:x.portEdgeEx1, fit:x.fit, n:x.n, allow:x.allow, similar:x.similar}; });
-    } catch(e){ map={}; }
-    slate._savedPort={key, map}; slate._savedPortBusy=null;
-    if(activeSlate()===slate) renderSaved();
-  }, 30);
+      slate._savedPort={key, map}; slate._savedPortBusy=null;
+      if(activeSlate()===slate) renderSaved();
+    });
+  }, 150);   // ck191: coalesce rapid changes (several removes in a row)
 }
 function evWithPort(pr, x){
   if(!pr) return pr;
