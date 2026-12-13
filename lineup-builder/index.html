@@ -7804,7 +7804,7 @@ let ufc5RoundFights   = new Set(); // fights marked as 5-rounders by the user
 // that never changes cannot tell you which version you ran.
 // EVERY checkpoint bumps this. It is rendered next to the logo (hover for the
 // full string) so a page loaded before the last deploy is visible at a glance.
-const BUILD_ID = '2.0/ck188/2026-12-12';
+const BUILD_ID = '2.0/ck189/2026-12-13';
 // Paint the build badge as soon as the DOM is up.
 (function(){
   const paint = () => { const el = document.getElementById('logoBuild');
@@ -10789,7 +10789,12 @@ function renderSaved(){
   const activeMetric=sortBy==='saved'?'saved':sortBy.replace(/_desc$|_asc$/,'').replace(/^ml$/,'win');
   if(!avail.has(activeMetric)){sortBy='saved';slate._savedSort='saved';save();}
   refreshSavedSortControl(avail,sortBy);
-  if(!lineups.length){list.innerHTML='<div class="empty-saved">No lineups saved yet.</div>';return;}
+  if(!lineups.length){list.innerHTML='<div class="empty-saved">No lineups saved yet.</div>';
+    // ck189: the game rows (total, top game, field, leverage) stay up whenever a
+    // sim has run — with nothing saved, Held is 0 and Sup is blank.
+    { const _st=lineupPriceStamp(slate), _gsOn=slate.sport==='nfl' && !isShowdown(slate) && _st;
+      evGameStackSchedule(slate, _gsOn ? _st+'|bm'+evPortBankMult(slate)+'#' : null, [], [], 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
+    return;}
   // Vegas equity per lineup = SUM of the six golfers' implied probabilities for
   // that market (raw implied, straight off the odds — matches "10%+5%+3%… = 22%").
   // Win sums well under 100%; Top-N sums are expected COUNTS of top-N finishers,
@@ -10993,8 +10998,10 @@ function renderSaved(){
   if(_pendPrice.length && _priceStamp) hbPriceSavedDeferred(slate, _pendPrice, _priceStamp);   // ck135/ck137
   else if(_portKey && _portRows.length >= 2) evSavedPortSchedule(slate, _portKey, _portRows);   // ck185
   // ck188: classic game-stack plan over the saved set
-  { const _gsOn = slate.sport==='nfl' && !isShowdown(slate) && !_pendPrice.length && _portRows.length >= 1;
-    evGameStackSchedule(slate, _gsOn ? _portKey : null, _portRows.map(r=>({players:r.players})), _portRows.map(r=>r.pr), 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
+  { const _nfl = slate.sport==='nfl' && !isShowdown(slate);
+    if(!_nfl || !_priceStamp) evGameStackSchedule(slate, null, [], [], 'savedGameStacks', '', slate);
+    else if(!_pendPrice.length)   // ck189: still pricing → keep what is shown until the set is priced
+      evGameStackSchedule(slate, _portKey, _portRows.map(r=>({players:r.players})), _portRows.map(r=>r.pr), 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
 }
 // ck135: price the unpriced saved rows in the background — a few rows per
 // macrotask so the page paints and stays responsive between batches. Results
@@ -45563,7 +45570,8 @@ function evStackGameOfIdx(slate, pool, l, partnerPos){
 function evGameKey(a, b){ return [a||'?', b||'?'].sort().join('/'); }
 function evGameStackPlan(slate, entries, metas){
   try {
-    if(!slate || slate.sport!=='nfl' || isShowdown(slate) || !entries || !entries.length) return null;
+    if(!slate || slate.sport!=='nfl' || isShowdown(slate)) return null;
+    entries=entries||[]; metas=metas||[];
     const ctx=slateSimCtx(slate); if(!ctx || !ctx.teamScores) return null;
     const contest=pricingContest(slate); if(!contest) return null;
     const F=hbField(slate, ctx, contest, {fold:'report', reuseGenField:false}); if(!F) return null;
@@ -45574,6 +45582,20 @@ function evGameStackPlan(slate, entries, metas){
     const games=new Map();
     for(const [t,o] of opp){ const k=evGameKey(t,o); if(!games.has(k)) games.set(k, {key:k, teams:[t,o].sort()}); }
     if(games.size<2) return null;
+    // ck189: projected game total — what the sim was given: each team's implied
+    // total as adjusted on the Sim dashboard (slate._simAdj), else the sheet's
+    // team total; falls back to the posted O/U when team totals are missing.
+    const envs=(typeof nflGameEnvs==='function') ? nflGameEnvs(slate) : [];
+    const envBy=new Map(); for(const e of envs){ if(e.teams.length===2) envBy.set(evGameKey(e.teams[0].team, e.teams[1].team), e); }
+    const adjT=(slate._simAdj && slate._simAdj.teams) || {};
+    for(const g of games.values()){
+      const e=envBy.get(g.key); if(!e) continue;
+      const mkt=e.teams.map(t=>t.total).find(Number.isFinite);
+      const imps=e.teams.map(t=>{ const a=adjT[t.team]; return (a && Number.isFinite(a.implied)) ? a.implied : t.implied; });
+      const base=e.teams.map(t=>t.implied);
+      g.total = imps.every(Number.isFinite) ? imps[0]+imps[1] : (Number.isFinite(mkt) ? mkt : null);
+      g.mkt = base.every(Number.isFinite) ? base[0]+base[1] : (Number.isFinite(mkt) ? mkt : null);
+    }
     // top-game rate over the held-out worlds
     const top=new Map([...games.keys()].map(k=>[k,0]));
     for(const si of F.idx){
@@ -45596,7 +45618,7 @@ function evGameStackPlan(slate, entries, metas){
       const st=hbWorldStreams(e.players, null, slate, ctx, contest, F); if(!st) return;
       const ties=Array.from({length:K}, (_, k)=>{ const d=st.dupsK[k]; return function(x){ return _tieOf(x, d); }; });
       mem.push({i, g, edge:m.edge, st, ties, pay0:new Float64Array(nS), pay:new Float64Array(nS)}); });
-    const n=mem.length; if(n<1) return null;
+    const n=mem.length;   // ck189: may be 0 — the game rows still stand; Held 0, Sup blank
     const P=(v,s,off)=>{ const st=v.st, ob=st.ob[s], p0=st.p0[s];
       return hbExpPayout(st.sh[s], st.sc[s], off, v.ties[s%K], isNaN(ob)?null:ob, isNaN(p0)?null:p0); };
     for(const v of mem) for(let s=0;s<nS;s++) v.pay0[s]=P(v,s,1);
@@ -45612,7 +45634,9 @@ function evGameStackPlan(slate, entries, metas){
       const Sg=mem.filter(v=>v.g===g.key).sort((a,b)=>b.edge-a.edge);
       const rest=mem.filter(v=>v.g!==g.key);
       const row={key:g.key, label:g.teams.join('/'), top:top.get(g.key)/nS,
-        field:(F._gStack.get(g.key)||0)/F.field.length, held:Sg.length, supported:null, floorNote:false};
+        field:(F._gStack.get(g.key)||0)/F.field.length, held:Sg.length, supported:null, floorNote:false,
+        total:(g.total!=null?g.total:null), mkt:(g.mkt!=null?g.mkt:null)};
+      row.lev=row.top-row.field;   // ck189: leverage = top-game % − field-stack %
       if(Sg.length){
         const restSum=new Float64Array(nS), restTot=[];
         for(let s=0;s<nS;s++){ let a=0; const arr=new Float64Array(rest.length);
@@ -45620,7 +45644,10 @@ function evGameStackPlan(slate, entries, metas){
         const aboveRest=(s,t)=>{ const a=restTot[s]; let lo=0, hi=a.length; while(lo<hi){ const m=(lo+hi)>>1; if(a[m]<=t) lo=m+1; else hi=m; } return a.length-lo; };
         const addSum=new Float64Array(nS), addTot=Array.from({length:nS}, ()=>[]);
         let N=0;
-        for(let k=1;k<=EV_GSTACK_CAP;k++){
+        // ck189: the search runs at least one past what you hold, so a game you
+        // hold 51 of answers "supports 23" or "52+", never a meaningless "40+".
+        const cap=Math.max(EV_GSTACK_CAP, Sg.length+1);
+        for(let k=1;k<=cap;k++){
           const v=Sg[(k-1)%Sg.length];
           if(!(v.edge>=floor)) break;
           const nz=[]; for(let t=0;t<nS;t++) if(v.pay0[t]>0) nz.push(v.pay0[t]);
@@ -45636,41 +45663,53 @@ function evGameStackPlan(slate, entries, metas){
           if(v.edge*fit>=floor){ N=k; for(let s=0;s<nS;s++){ addSum[s]+=pk[s]; addTot[s].push(v.st.tot[s]); } }
           else break;
         }
-        row.supported=N; row.capped=(N>=EV_GSTACK_CAP); row.floorNote=(N>Sg.length);
+        row.supported=N; row.capped=(N>=cap); row.cap=cap; row.floorNote=(N>Sg.length);
       }
       rows.push(row);
     }
-    rows.sort((a,b)=>(b.supported==null?-1:b.supported)-(a.supported==null?-1:a.supported) || b.top-a.top);
+    rows.sort((a,b)=>b.top-a.top || b.lev-a.lev);   // ck189: most likely top game first
     return {rows, n, nUnstacked: mem.filter(v=>!v.g).length, bank: evPortBankMult(slate), floor};
   } catch(e){ return null; }
 }
 function evGameStackPlanHtml(plan, title){
   if(!plan || !plan.rows || !plan.rows.length) return '';
+  // ck189: sorted by Top game %, with the projected total and a leverage column
+  // (Top game % − Field stack %); compact so all columns fit the saved sidebar.
   const pc=x=>(100*x).toFixed(0)+'%';
-  const head=`<div style="display:grid;grid-template-columns:1.2fr .8fr .8fr .6fr .9fr;gap:2px 8px;font-size:10px;font-family:'DM Mono',monospace;">`
-    +['Game','Top game','Field stack','Held','Supports'].map(h=>`<div style="color:var(--muted);">${h}</div>`).join('');
+  const tot=r=>{ if(r.total==null) return '—'; const v=(Math.round(r.total*2)/2).toFixed(1);
+    return (r.mkt!=null && Math.abs(r.total-r.mkt)>=0.25) ? v+'*' : v; };
+  const C='grid-template-columns:minmax(58px,1.4fr) .8fr .7fr .7fr .7fr .55fr .65fr;';
+  const H=[['Game','The two teams.'],['Total','Projected game total the sim used (an * means you moved it on the Sim dashboard; hover the row for the market number).'],
+    ['Top','How often this is the slate’s highest-scoring game in the sim.'],['Field','Share of the modeled field stacking a QB with a teammate in this game.'],
+    ['Lev','Leverage = Top − Field, in percentage points. Positive: the game is the shootout more often than the field is stacked on it.'],
+    ['Held','Your lineups whose QB stack is in this game.'],['Sup','Stacks of this game the math supports (green: room for more, red: more held than supported).']];
+  const head=`<div style="display:grid;${C}gap:2px 6px;font-size:10px;font-family:'DM Mono',monospace;min-width:330px;">`
+    +H.map(([h,t])=>`<div style="color:var(--muted);" title="${esc(t)}">${h}</div>`).join('');
   const body=plan.rows.map(r=>{
-    const sup=r.supported==null ? '—' : (r.capped ? EV_GSTACK_CAP+'+' : String(r.supported));
-    const over=(r.supported!=null && r.held>r.supported), under=(r.supported!=null && r.supported>r.held);
+    const sup=r.supported==null ? '—' : (r.capped ? (r.cap||EV_GSTACK_CAP)+'+' : String(r.supported));
+    const over=(r.supported!=null && !r.capped && r.held>r.supported), under=(r.supported!=null && r.supported>r.held);
     const col=over?'var(--red)':(under?'var(--green)':'var(--text)');
+    const lp=Math.round(100*r.lev), lcol=lp>=2?'var(--green)':(lp<=-2?'var(--red)':'var(--muted)');
     const tip=r.supported==null ? 'No stack of this game in the set, so there is nothing to measure it from — build one or two and this fills in.'
       : `${r.label}: ${r.held} held, the math supports ${sup}` + (r.floorNote?' (past the ones you hold it re-uses your best of them, the most-overlapping case — a floor)':'') + (over?' — you hold more than it supports.':under?' — room for more.':'.');
-    return `<div>${esc(r.label)}</div><div>${pc(r.top)}</div><div>${pc(r.field)}</div><div>${r.held}</div><div style="color:${col};" title="${esc(tip)}">${sup}</div>`;
+    const ttip=r.total==null?'':(`Projected total ${r.total.toFixed(1)}`+(r.mkt!=null && Math.abs(r.total-r.mkt)>=0.25?` (market ${r.mkt.toFixed(1)}, adjusted on the Sim dashboard)`:''));
+    return `<div>${esc(r.label)}</div><div title="${esc(ttip)}">${tot(r)}</div><div>${pc(r.top)}</div><div>${pc(r.field)}</div>`
+      +`<div style="color:${lcol};">${lp>0?'+':''}${lp}</div><div>${r.held}</div><div style="color:${col};" title="${esc(tip)}">${sup}</div>`;
   }).join('');
-  const tip=`Per game: how often it is the slate's highest-scoring game in the sim, how much of the modeled field stacks it, how many of these ${plan.n} lineups stack it, and how many stacks of it the math supports at a ${plan.bank}× bankroll — stacks added one at a time to the rest of the set, each ranked against the others, until another one would fall under the ${plan.floor.toFixed(2)}× floor. A likely shootout the field is light on supports many; a chalk shootout or a long shot supports few. Green: room for more. Red: more than it supports.`;
-  return `<div style="padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface2);" title="${esc(tip)}">`
-    +`<div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.04em;margin-bottom:5px;">${esc(title||'GAME STACKS')} — shots each game's shootout supports</div>`
+  const tip=`Per game, most likely shootout first: projected total, how often it is the slate's highest-scoring game in the sim, how much of the modeled field stacks it, leverage (the difference), how many of these ${plan.n} lineups stack it, and how many stacks of it the math supports at a ${plan.bank}× bankroll — stacks added one at a time to the rest of the set, each ranked against the others, until another one would fall under the ${plan.floor.toFixed(2)}× floor.`;
+  return `<div style="padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface2);overflow-x:auto;" title="${esc(tip)}">`
+    +`<div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.04em;margin-bottom:5px;">${esc(title||'GAME STACKS')}</div>`
     +head+body+`</div>`+(plan.nUnstacked?`<div style="font-size:9px;color:var(--muted);margin-top:4px;">${plan.nUnstacked} lineup${plan.nUnstacked===1?'':'s'} without a QB stack.</div>`:'')+`</div>`;
 }
-let _evGsTok=0;
+const _evGsTok={};   // ck189: one token per panel, so the saved and preview plans don't cancel each other
 function evGameStackSchedule(slate, key, entries, metas, elId, title, holder){
   const el=document.getElementById(elId); if(!el) return;
   if(!key){ el.innerHTML=''; return; }
   if(holder._gsPlan && holder._gsPlan.key===key){ el.innerHTML=evGameStackPlanHtml(holder._gsPlan.plan, title); return; }
   if(holder._gsBusy===key) return;
-  holder._gsBusy=key; const tok=++_evGsTok;
+  holder._gsBusy=key; const tok=(_evGsTok[elId]=(_evGsTok[elId]||0)+1);
   setTimeout(()=>{
-    if(tok!==_evGsTok){ if(holder._gsBusy===key) holder._gsBusy=null; return; }
+    if(tok!==_evGsTok[elId]){ if(holder._gsBusy===key) holder._gsBusy=null; return; }
     let plan=null; try { plan=evGameStackPlan(slate, entries, metas); } catch(e){ plan=null; }
     holder._gsPlan={key, plan}; holder._gsBusy=null;
     const el2=document.getElementById(elId); if(el2) el2.innerHTML=evGameStackPlanHtml(plan, title);
