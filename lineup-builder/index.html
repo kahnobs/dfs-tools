@@ -805,6 +805,7 @@ td.sdt-proj{color:var(--muted);font-weight:400;border-left:none;}
 .toast.ok{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3);}
 .toast.err{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3);}
 .saved-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:10px 12px;}
+.game-stacks-panel{border-bottom:1px solid var(--border);padding:10px 12px;flex-shrink:0;max-height:42vh;overflow-y:auto;}   /* ck190 */
 .saved-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-shrink:0;gap:8px;}
 /* None of these labels is a sentence — "Saved Lineups", "Export CSV", "Clear
    All" all read as single tokens, and letting them wrap produces a ragged
@@ -2014,6 +2015,14 @@ input[type=range]:focus-visible{box-shadow:var(--focus);border-radius:var(--r3);
         </div>
         <div class="toast" id="toast"></div>
       </div>
+      <!-- ck190: classic game-stack plan as its own section, above Saved Lineups -->
+      <div class="game-stacks-panel" id="gameStacksSection" data-gs-section style="display:none;">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;">
+          <div class="section-title" style="margin-bottom:0;white-space:nowrap;">Game Stacks</div>
+          <div class="saved-count" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Shots each game's shootout supports. Total, Top, Field and Lev are about the games; Held and Sup are about your saved lineups.">shots each shootout supports</div>
+        </div>
+        <div id="savedGameStacks"></div>
+      </div>
       <div class="saved-panel">
         <div class="saved-header">
           <div>
@@ -2060,7 +2069,6 @@ input[type=range]:focus-visible{box-shadow:var(--focus);border-radius:var(--r3);
             <button class="btn btn-sm btn-danger" id="savedFilterApply" onclick="applySavedFilterDelete()" disabled>Remove matching</button>
           </div>
         </div>
-        <div id="savedGameStacks"></div>
         <div class="saved-list" id="savedList"></div>
       </div>
     </div>
@@ -7804,7 +7812,7 @@ let ufc5RoundFights   = new Set(); // fights marked as 5-rounders by the user
 // that never changes cannot tell you which version you ran.
 // EVERY checkpoint bumps this. It is rendered next to the logo (hover for the
 // full string) so a page loaded before the last deploy is visible at a glance.
-const BUILD_ID = '2.0/ck189/2026-12-13';
+const BUILD_ID = '2.0/ck190/2026-12-13';
 // Paint the build badge as soon as the DOM is up.
 (function(){
   const paint = () => { const el = document.getElementById('logoBuild');
@@ -10793,7 +10801,7 @@ function renderSaved(){
     // ck189: the game rows (total, top game, field, leverage) stay up whenever a
     // sim has run — with nothing saved, Held is 0 and Sup is blank.
     { const _st=lineupPriceStamp(slate), _gsOn=slate.sport==='nfl' && !isShowdown(slate) && _st;
-      evGameStackSchedule(slate, _gsOn ? _st+'|bm'+evPortBankMult(slate)+'#' : null, [], [], 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
+      evGameStackSchedule(slate, _gsOn ? _st+'|bm'+evPortBankMult(slate)+'#' : null, [], [], 'savedGameStacks', '', slate); }
     return;}
   // Vegas equity per lineup = SUM of the six golfers' implied probabilities for
   // that market (raw implied, straight off the odds — matches "10%+5%+3%… = 22%").
@@ -11001,7 +11009,7 @@ function renderSaved(){
   { const _nfl = slate.sport==='nfl' && !isShowdown(slate);
     if(!_nfl || !_priceStamp) evGameStackSchedule(slate, null, [], [], 'savedGameStacks', '', slate);
     else if(!_pendPrice.length)   // ck189: still pricing → keep what is shown until the set is priced
-      evGameStackSchedule(slate, _portKey, _portRows.map(r=>({players:r.players})), _portRows.map(r=>r.pr), 'savedGameStacks', 'SAVED — GAME STACKS', slate); }
+      evGameStackSchedule(slate, _portKey, _portRows.map(r=>({players:r.players})), _portRows.map(r=>r.pr), 'savedGameStacks', '', slate); }
 }
 // ck135: price the unpriced saved rows in the background — a few rows per
 // macrotask so the page paints and stays responsive between batches. Results
@@ -45697,22 +45705,28 @@ function evGameStackPlanHtml(plan, title){
       +`<div style="color:${lcol};">${lp>0?'+':''}${lp}</div><div>${r.held}</div><div style="color:${col};" title="${esc(tip)}">${sup}</div>`;
   }).join('');
   const tip=`Per game, most likely shootout first: projected total, how often it is the slate's highest-scoring game in the sim, how much of the modeled field stacks it, leverage (the difference), how many of these ${plan.n} lineups stack it, and how many stacks of it the math supports at a ${plan.bank}× bankroll — stacks added one at a time to the rest of the set, each ranked against the others, until another one would fall under the ${plan.floor.toFixed(2)}× floor.`;
-  return `<div style="padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface2);overflow-x:auto;" title="${esc(tip)}">`
-    +`<div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.04em;margin-bottom:5px;">${esc(title||'GAME STACKS')}</div>`
+  const box = title ? 'padding:8px 12px;border-bottom:1px solid var(--border);background:var(--surface2);' : 'padding:6px 8px;background:var(--surface2);border-radius:6px;';
+  return `<div style="${box}overflow-x:auto;" title="${esc(tip)}">`
+    +(title ? `<div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.04em;margin-bottom:5px;">${esc(title)}</div>` : '')
     +head+body+`</div>`+(plan.nUnstacked?`<div style="font-size:9px;color:var(--muted);margin-top:4px;">${plan.nUnstacked} lineup${plan.nUnstacked===1?'':'s'} without a QB stack.</div>`:'')+`</div>`;
 }
 const _evGsTok={};   // ck189: one token per panel, so the saved and preview plans don't cancel each other
+// ck190: write the panel and show/hide its own section (if it has one).
+function evGsSet(el, html){
+  el.innerHTML=html||'';
+  const sec=el.closest && el.closest('[data-gs-section]'); if(sec) sec.style.display = html ? '' : 'none';
+}
 function evGameStackSchedule(slate, key, entries, metas, elId, title, holder){
   const el=document.getElementById(elId); if(!el) return;
-  if(!key){ el.innerHTML=''; return; }
-  if(holder._gsPlan && holder._gsPlan.key===key){ el.innerHTML=evGameStackPlanHtml(holder._gsPlan.plan, title); return; }
+  if(!key){ evGsSet(el, ''); return; }
+  if(holder._gsPlan && holder._gsPlan.key===key){ evGsSet(el, evGameStackPlanHtml(holder._gsPlan.plan, title)); return; }
   if(holder._gsBusy===key) return;
   holder._gsBusy=key; const tok=(_evGsTok[elId]=(_evGsTok[elId]||0)+1);
   setTimeout(()=>{
     if(tok!==_evGsTok[elId]){ if(holder._gsBusy===key) holder._gsBusy=null; return; }
     let plan=null; try { plan=evGameStackPlan(slate, entries, metas); } catch(e){ plan=null; }
     holder._gsPlan={key, plan}; holder._gsBusy=null;
-    const el2=document.getElementById(elId); if(el2) el2.innerHTML=evGameStackPlanHtml(plan, title);
+    const el2=document.getElementById(elId); if(el2) evGsSet(el2, evGameStackPlanHtml(plan, title));
   }, 60);
 }
 // ck187: NO FIXED NUMBER OF SHOTS. ck186 excused each lineup's closest N−1
